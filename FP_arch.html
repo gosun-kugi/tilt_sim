@@ -1,0 +1,1549 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>格子投影 平板歪み・反り計測アプリ (Fringe Projection)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #273449;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #0284c7;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
+      font-size: 14px;
+      line-height: 1.4;
+      overflow-x: hidden;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 14px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .brand-badge {
+      background: linear-gradient(135deg, #6366f1, #38bdf8);
+      color: #082f49;
+      font-weight: 800;
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      letter-spacing: 0.04em;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .mode-tabs {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--muted);
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--accent-2);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    .app-grid {
+      display: grid;
+      grid-template-columns: 1fr 330px;
+      gap: 10px;
+      padding: 10px;
+      max-width: 1360px;
+      margin: 0 auto;
+      align-items: start;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+    }
+    .viewport-wrap {
+      position: relative;
+      width: 100%;
+      background: #020617;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      touch-action: none;
+    }
+    #mainCanvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-height: 52vh;
+      object-fit: contain;
+      cursor: crosshair;
+    }
+    #videoEl { display: none; }
+    .hud-top {
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      right: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      background: rgba(15, 23, 42, 0.86);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .pill.ok { border-color: rgba(34, 197, 94, 0.65); color: #86efac; }
+    .pill.warn { border-color: rgba(245, 158, 11, 0.65); color: #fde68a; }
+    .action-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    button.btn {
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 8px 11px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 34px;
+    }
+    button.btn:active { transform: scale(0.98); }
+    button.btn.primary { background: var(--accent-2); border-color: var(--accent); color: #fff; }
+    button.btn.success { background: #15803d; border-color: #22c55e; color: #fff; }
+    button.btn.danger { background: #991b1b; border-color: #ef4444; color: #fff; }
+    button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .colorbar-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 7px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .colorbar {
+      flex: 1;
+      height: 10px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: linear-gradient(90deg, #1d4ed8, #06b6d4, #22c55e, #eab308, #ef4444);
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-top: 7px;
+    }
+    .stat-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 8px;
+    }
+    .stat-label { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .stat-val {
+      font-size: 14px;
+      font-weight: 700;
+      margin-top: 1px;
+      font-variant-numeric: tabular-nums;
+    }
+    .chart-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .sub-chart {
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 8px;
+    }
+    .sub-chart-title {
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 3px;
+      display: flex;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .sub-chart canvas {
+      display: block;
+      width: 100%;
+      height: 92px;
+    }
+    .side-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .section-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--accent);
+      margin: 0 0 7px 0;
+    }
+    .ctrl-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      margin-bottom: 8px;
+    }
+    .ctrl-row:last-child { margin-bottom: 0; }
+    .ctrl-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .ctrl-head strong { color: var(--text); font-variant-numeric: tabular-nums; }
+    input[type="range"], select, input[type="number"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+    select, input[type="number"] {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 12.5px;
+    }
+    .check-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text);
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 9px;
+      margin-bottom: 8px;
+      cursor: pointer;
+    }
+    .check-row input { width: 16px; height: 16px; accent-color: var(--accent); }
+    .file-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .file-label {
+      display: block;
+      text-align: center;
+      padding: 8px;
+      border-radius: 8px;
+      background: var(--panel-2);
+      border: 1px dashed var(--accent);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .file-label input { display: none; }
+    .note-box {
+      font-size: 11.5px;
+      color: var(--muted);
+      background: rgba(15, 23, 42, 0.55);
+      border-left: 3px solid var(--accent);
+      padding: 7px 9px;
+      border-radius: 0 8px 8px 0;
+    }
+    /* Projector Fullscreen Overlay */
+    #projectorOverlay {
+      position: fixed;
+      inset: 0;
+      background: #000;
+      z-index: 999;
+      display: none;
+      flex-direction: column;
+    }
+    #projectorCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #projectorControls {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      z-index: 1000;
+    }
+    .toast {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0f172a;
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      z-index: 200;
+      display: none;
+      max-width: 92vw;
+      text-align: center;
+    }
+    .hidden { display: none !important; }
+
+    /* Mobile 1-screen fit */
+    @media (max-width: 920px) {
+      .app-grid {
+        grid-template-columns: 1fr;
+        padding: 6px;
+        gap: 8px;
+      }
+      header {
+        padding: 6px 10px;
+        gap: 5px;
+      }
+      .brand-badge { font-size: 10px; padding: 3px 6px; }
+      .brand h1 { font-size: 13px; }
+      .tab-btn { padding: 5px 8px; font-size: 11px; }
+      .card { padding: 8px; border-radius: 10px; }
+      #mainCanvas {
+        max-height: 27vh;
+        max-height: 27dvh;
+      }
+      .action-bar { gap: 4px; margin-top: 6px; }
+      button.btn {
+        padding: 5px 7px;
+        font-size: 11px;
+        min-height: 29px;
+        flex: 1 1 auto;
+      }
+      .colorbar-row { margin-top: 5px; font-size: 10px; }
+      .stats-grid { gap: 4px; margin-top: 5px; }
+      .stat-box { padding: 4px 6px; }
+      .stat-label { font-size: 9.5px; }
+      .stat-val { font-size: 12px; }
+      .chart-grid { gap: 6px; margin-top: 6px; }
+      .sub-chart { padding: 5px 6px; }
+      .sub-chart-title { font-size: 9.5px; }
+      .sub-chart canvas { height: 70px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="brand-badge">FRINGE 3D</span>
+      <h1>格子投影 平板歪み・反り計測 (スマホカメラ)</h1>
+    </div>
+    <div class="mode-tabs" role="tablist">
+      <button type="button" class="tab-btn active" data-mode="demo">デモ（仮想反り）</button>
+      <button type="button" class="tab-btn" data-mode="camera">内蔵カメラ</button>
+      <button type="button" class="tab-btn" data-mode="upload">2画像読込</button>
+      <button type="button" class="tab-btn" id="btnOpenProjector">投影パターン出力</button>
+    </div>
+  </header>
+
+  <main class="app-grid">
+    <!-- Left: Image + Height Map + Cross-section Charts -->
+    <section class="card">
+      <div class="viewport-wrap">
+        <video id="videoEl" playsinline muted autoplay></video>
+        <canvas id="mainCanvas" width="480" height="300"></canvas>
+        <div class="hud-top">
+          <span class="pill ok" id="statusPill">デモ稼働中 — 基準平面取得済み</span>
+          <span class="pill" id="roiPill">ROI: ドラッグで範囲変更</span>
+        </div>
+      </div>
+
+      <div class="action-bar">
+        <button type="button" class="btn primary" id="btnStartCam" style="display:none;">カメラ起動</button>
+        <button type="button" class="btn" id="btnSwitchCam" style="display:none;">カメラ切替</button>
+        <button type="button" class="btn primary" id="btnCaptureRef">基準平面を取得 (Ref)</button>
+        <button type="button" class="btn success" id="btnRunOnce">歪み計測 (Run)</button>
+        <button type="button" class="btn" id="btnLiveTrack">連続計測: OFF</button>
+        <button type="button" class="btn" id="btnExportCsv" disabled>CSV出力</button>
+      </div>
+
+      <div class="colorbar-row">
+        <span id="cbMin">-1.00</span>
+        <div class="colorbar"></div>
+        <span id="cbMax">+1.00</span>
+        <span style="min-width:34px; text-align:right; color:var(--text); font-weight:600;">mm</span>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-label">平坦度 (PV値)</div>
+          <div class="stat-val" id="statPv" style="color:var(--accent);">—</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">最大凸 (+Z)</div>
+          <div class="stat-val" id="statMax">—</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">最大凹 (-Z)</div>
+          <div class="stat-val" id="statMin">—</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">RMS平坦度</div>
+          <div class="stat-val" id="statRms">—</div>
+        </div>
+      </div>
+
+      <div class="chart-grid">
+        <div class="sub-chart">
+          <div class="sub-chart-title">
+            <span>中央 X断面プロファイル (mm)</span>
+            <span id="profXRange">—</span>
+          </div>
+          <canvas id="profXCanvas" width="320" height="92"></canvas>
+        </div>
+        <div class="sub-chart">
+          <div class="sub-chart-title">
+            <span>中央 Y断面プロファイル (mm)</span>
+            <span id="profYRange">—</span>
+          </div>
+          <canvas id="profYCanvas" width="320" height="92"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right: Controls -->
+    <aside class="side-stack">
+      <section class="card" id="demoPanel">
+        <h2 class="section-title">仮想平板の歪み（動作確認用）</h2>
+        <div class="ctrl-row">
+          <div class="ctrl-head"><span>歪み形状</span></div>
+          <select id="demoShape">
+            <option value="bowl">お椀型反り（中央凸・熱反り）</option>
+            <option value="saddle">ねじれ（鞍型・サドル）</option>
+            <option value="dent">局所凹み（打痕・ディンプル）</option>
+            <option value="wave">波打ち（端波・中伸び）</option>
+          </select>
+        </div>
+        <div class="ctrl-row">
+          <div class="ctrl-head"><span>最大反り量</span><strong id="valDemoAmp">2.50 mm</strong></div>
+          <input type="range" id="demoAmp" min="-5" max="5" step="0.1" value="2.5" />
+        </div>
+        <div class="ctrl-row">
+          <div class="ctrl-head"><span>平板の設置傾き（チルト模擬）</span><strong id="valDemoTilt">1.20 mm</strong></div>
+          <input type="range" id="demoTilt" min="-3" max="3" step="0.2" value="1.2" />
+        </div>
+      </section>
+
+      <section class="card hidden" id="uploadPanel">
+        <h2 class="section-title">静止画ペア読込（オフライン解析）</h2>
+        <div class="file-row">
+          <label class="file-label">
+            基準平面 (Ref)
+            <input type="file" id="fileRef" accept="image/*" />
+          </label>
+          <label class="file-label">
+            測定平板 (Obj)
+            <input type="file" id="fileDef" accept="image/*" />
+          </label>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2 class="section-title">光学幾何校正・解析設定</h2>
+        <label class="check-row">
+          <span>最小二乗平面除去（傾き自動補正）</span>
+          <input type="checkbox" id="removeTilt" checked />
+        </label>
+        <div class="ctrl-row">
+          <div class="ctrl-head"><span>投影パターンの向き</span></div>
+          <select id="fringeDir">
+            <option value="vertical">縦縞（カメラとプロジェクターを横に配置）</option>
+            <option value="horizontal">横縞（カメラとプロジェクターを縦に配置）</option>
+          </select>
+        </div>
+        <div class="ctrl-row">
+          <div class="ctrl-head"><span>表示モード</span></div>
+          <select id="displayMode">
+            <option value="overlay">高さマップ重ね合わせ</option>
+            <option value="height">高さマップ単体（等高線付き）</option>
+            <option value="raw">元画像（投影格子）のみ</option>
+          </select>
+        </div>
+        <div class="ctrl-row">
+          <div class="ctrl-head"><span>投影角度 θ (カメラ光軸と投影光軸のなす角)</span><strong id="valAngle">30°</strong></div>
+          <input type="range" id="projAngle" min="10" max="60" step="1" value="30" />
+        </div>
+        <div class="ctrl-row">
+          <div class="ctrl-head"><span>平板上の格子ピッチ P (mm)</span></div>
+          <input type="number" id="pitchMm" min="1" max="100" step="0.5" value="10.0" />
+        </div>
+        <div class="ctrl-row">
+          <div class="ctrl-head"><span>検出キャリア周期</span><strong id="valCarrier">自動検出</strong></div>
+          <input type="range" id="carrierPeriod" min="0" max="40" step="0.5" value="0" />
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="note-box">
+          <strong>実測手順（プロジェクター＋スマホ）:</strong><br />
+          ① 別PC/タブレットでこのHTMLを開き、右上の<strong>「投影パターン出力」</strong>でプロジェクターから正弦波縞を投影します。<br />
+          ② プロジェクターに対して斜め（20〜40°）からスマホを固定し、まず平らな基準板で<strong>「基準平面を取得」</strong>を押します。<br />
+          ③ 測定対象の平板に置き換えて<strong>「歪み計測」</strong>を押すと、格子位相のズレから反り量 z (mm) を算出します。
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <!-- Fullscreen Projector Pattern Mode -->
+  <div id="projectorOverlay">
+    <canvas id="projectorCanvas"></canvas>
+    <div id="projectorControls">
+      <label style="font-size:12px; color:#e2e8f0;">
+        ピッチ(px):
+        <input type="range" id="projPitchPx" min="12" max="120" step="2" value="36" style="width:110px; vertical-align:middle;" />
+      </label>
+      <select id="projPatternType" style="width:auto; padding:4px 6px; font-size:12px;">
+        <option value="sinV">正弦波 縦縞（推奨）</option>
+        <option value="sinH">正弦波 横縞</option>
+        <option value="grid">2D 格子グリッド</option>
+      </select>
+      <button type="button" class="btn primary" id="btnFullscreenProj">全画面</button>
+      <button type="button" class="btn danger" id="btnCloseProj">閉じる</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toastEl"></div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const videoEl = document.getElementById("videoEl");
+      const mainCanvas = document.getElementById("mainCanvas");
+      const ctx = mainCanvas.getContext("2d", { willReadFrequently: true });
+      const profXCanvas = document.getElementById("profXCanvas");
+      const pxCtx = profXCanvas.getContext("2d");
+      const profYCanvas = document.getElementById("profYCanvas");
+      const pyCtx = profYCanvas.getContext("2d");
+
+      const statusPill = document.getElementById("statusPill");
+      const roiPill = document.getElementById("roiPill");
+      const toastEl = document.getElementById("toastEl");
+
+      const demoPanel = document.getElementById("demoPanel");
+      const uploadPanel = document.getElementById("uploadPanel");
+      const btnStartCam = document.getElementById("btnStartCam");
+      const btnSwitchCam = document.getElementById("btnSwitchCam");
+      const btnCaptureRef = document.getElementById("btnCaptureRef");
+      const btnRunOnce = document.getElementById("btnRunOnce");
+      const btnLiveTrack = document.getElementById("btnLiveTrack");
+      const btnExportCsv = document.getElementById("btnExportCsv");
+      const btnOpenProjector = document.getElementById("btnOpenProjector");
+
+      const tabBtns = Array.from(document.querySelectorAll(".tab-btn[data-mode]"));
+
+      const demoShape = document.getElementById("demoShape");
+      const demoAmp = document.getElementById("demoAmp");
+      const demoTilt = document.getElementById("demoTilt");
+      const removeTilt = document.getElementById("removeTilt");
+      const fringeDir = document.getElementById("fringeDir");
+      const displayMode = document.getElementById("displayMode");
+      const projAngle = document.getElementById("projAngle");
+      const pitchMm = document.getElementById("pitchMm");
+      const carrierPeriodEl = document.getElementById("carrierPeriod");
+
+      const cbMin = document.getElementById("cbMin");
+      const cbMax = document.getElementById("cbMax");
+      const statPv = document.getElementById("statPv");
+      const statMax = document.getElementById("statMax");
+      const statMin = document.getElementById("statMin");
+      const statRms = document.getElementById("statRms");
+      const profXRange = document.getElementById("profXRange");
+      const profYRange = document.getElementById("profYRange");
+
+      // Projector overlay elements
+      const projectorOverlay = document.getElementById("projectorOverlay");
+      const projectorCanvas = document.getElementById("projectorCanvas");
+      const projCtx = projectorCanvas.getContext("2d");
+      const projPitchPx = document.getElementById("projPitchPx");
+      const projPatternType = document.getElementById("projPatternType");
+      const btnFullscreenProj = document.getElementById("btnFullscreenProj");
+      const btnCloseProj = document.getElementById("btnCloseProj");
+
+      const workCanvas = document.createElement("canvas");
+      const workCtx = workCanvas.getContext("2d", { willReadFrequently: true });
+
+      const state = {
+        mode: "demo",
+        width: 400,
+        height: 250,
+        roi: { x: 40, y: 25, w: 320, h: 200 },
+        dragging: false,
+        dragStart: null,
+        refGray: null,
+        refImageData: null,
+        defGray: null,
+        defImageData: null,
+        detectedPeriodPx: 14,
+        heightMap: null, // Float32Array of size roi.w * roi.h
+        heightMeta: null,
+        stream: null,
+        facingMode: "environment",
+        liveTracking: false,
+        liveTimer: null,
+        toastTimer: null,
+      };
+
+      function showToast(msg, ms = 2500) {
+        toastEl.textContent = msg;
+        toastEl.style.display = "block";
+        clearTimeout(state.toastTimer);
+        state.toastTimer = setTimeout(() => {
+          toastEl.style.display = "none";
+        }, ms);
+      }
+
+      function setStatus(text, kind = "") {
+        statusPill.textContent = text;
+        statusPill.className = "pill" + (kind ? " " + kind : "");
+      }
+
+      function resetRoi() {
+        const px = Math.round(state.width * 0.1);
+        const py = Math.round(state.height * 0.1);
+        state.roi = { x: px, y: py, w: state.width - px * 2, h: state.height - py * 2 };
+      }
+
+      function toGrayscale(imgData) {
+        const d = imgData.data;
+        const n = imgData.width * imgData.height;
+        const g = new Float32Array(n);
+        for (let i = 0, j = 0; i < d.length; i += 4, j++) {
+          g[j] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        }
+        return g;
+      }
+
+      // Physical sensitivity factor: mm per radian of phase shift
+      function getMmPerRad() {
+        const thetaRad = (parseFloat(projAngle.value) * Math.PI) / 180;
+        const P = Math.max(0.5, parseFloat(pitchMm.value) || 10);
+        return P / (2 * Math.PI * Math.tan(thetaRad));
+      }
+
+      // Synthetic fringe generator for Demo Mode
+      function renderDemoFringe(withWarpage) {
+        const w = state.width;
+        const h = state.height;
+        workCanvas.width = w;
+        workCanvas.height = h;
+        const img = workCtx.createImageData(w, h);
+        const d = img.data;
+
+        const periodPx = 14.0;
+        const k0 = (2 * Math.PI) / periodPx;
+        const mmPerRad = getMmPerRad();
+        const amp = withWarpage ? parseFloat(demoAmp.value) : 0;
+        const tilt = withWarpage ? parseFloat(demoTilt.value) : 0;
+        const shape = demoShape.value;
+        const vertical = fringeDir.value === "vertical";
+
+        for (let y = 0; y < h; y++) {
+          const ny = (y / (h - 1)) * 2 - 1; // -1..1
+          for (let x = 0; x < w; x++) {
+            const nx = (x / (w - 1)) * 2 - 1; // -1..1
+            let z = 0;
+            if (withWarpage) {
+              if (shape === "bowl") {
+                z = amp * (1 - 0.5 * (nx * nx + ny * ny));
+              } else if (shape === "saddle") {
+                z = amp * 0.5 * (nx * nx - ny * ny);
+              } else if (shape === "dent") {
+                const r2 = (nx - 0.15) * (nx - 0.15) + (ny + 0.1) * (ny + 0.1);
+                z = -amp * Math.exp(-r2 / 0.12);
+              } else if (shape === "wave") {
+                z = amp * 0.5 * Math.sin(nx * Math.PI * 1.5) * Math.cos(ny * Math.PI * 0.8);
+              }
+              // Add rigid-body installation tilt
+              z += tilt * 0.5 * nx + tilt * 0.25 * ny;
+            }
+
+            const phaseShift = z / mmPerRad;
+            const coord = vertical ? x : y;
+            // Subtle natural illumination falloff
+            const bg = 132 - 16 * (nx * nx + ny * ny);
+            const mod = 92;
+            const val = Math.max(0, Math.min(255, Math.round(bg + mod * Math.cos(k0 * coord + phaseShift))));
+            const idx = (y * w + x) * 4;
+            d[idx] = val;
+            d[idx + 1] = val;
+            d[idx + 2] = val;
+            d[idx + 3] = 255;
+          }
+        }
+        return img;
+      }
+
+      // Estimate spatial carrier period (in pixels) along the fringe direction inside ROI
+      function estimateCarrierPeriod(gray, w, roi, vertical) {
+        const manual = parseFloat(carrierPeriodEl.value);
+        if (manual >= 4) return manual;
+
+        const len = vertical ? roi.w : roi.h;
+        const span = vertical ? roi.h : roi.w;
+        const prof = new Float32Array(len);
+
+        // Average across center 30% of ROI perpendicular to stripes
+        const s0 = Math.floor(span * 0.35);
+        const s1 = Math.max(s0 + 1, Math.floor(span * 0.65));
+        for (let i = 0; i < len; i++) {
+          let sum = 0;
+          for (let s = s0; s < s1; s++) {
+            const px = vertical ? roi.x + i : roi.x + s;
+            const py = vertical ? roi.y + s : roi.y + i;
+            sum += gray[py * w + px];
+          }
+          prof[i] = sum / (s1 - s0);
+        }
+
+        // Remove mean
+        let mean = 0;
+        for (let i = 0; i < len; i++) mean += prof[i];
+        mean /= len;
+        for (let i = 0; i < len; i++) prof[i] -= mean;
+
+        // DFT peak search for period between 5 px and 45 px
+        let bestPeriod = 14;
+        let bestMag = -1;
+        const maxP = Math.min(45, Math.floor(len / 3));
+        for (let p = 5; p <= maxP; p += 0.25) {
+          const omega = (2 * Math.PI) / p;
+          let re = 0;
+          let im = 0;
+          for (let i = 0; i < len; i++) {
+            const a = omega * i;
+            re += prof[i] * Math.cos(a);
+            im += prof[i] * Math.sin(a);
+          }
+          const mag = re * re + im * im;
+          if (mag > bestMag) {
+            bestMag = mag;
+            bestPeriod = p;
+          }
+        }
+        return bestPeriod;
+      }
+
+      // 1D box low-pass filter (two passes = triangular smoothing)
+      function boxFilter1D(src, dst, len, halfW) {
+        const win = halfW * 2 + 1;
+        let sum = 0;
+        for (let i = -halfW; i <= halfW; i++) {
+          sum += src[Math.max(0, Math.min(len - 1, i))];
+        }
+        for (let i = 0; i < len; i++) {
+          dst[i] = sum / win;
+          const addIdx = Math.min(len - 1, i + halfW + 1);
+          const remIdx = Math.max(0, i - halfW);
+          sum += src[addIdx] - src[remIdx];
+        }
+      }
+
+      // Demodulate 2D fringe image inside ROI using spatial carrier lock-in
+      function demodulateROI(gray, w, roi, periodPx, vertical) {
+        const rw = roi.w;
+        const rh = roi.h;
+        const C = new Float32Array(rw * rh);
+        const S = new Float32Array(rw * rh);
+        const omega = (2 * Math.PI) / periodPx;
+        const halfW = Math.max(2, Math.round((periodPx - 1) / 2));
+        const halfW2 = Math.max(2, Math.round((periodPx * 0.5 - 1) / 2));
+
+        if (vertical) {
+          const cosT = new Float32Array(rw);
+          const sinT = new Float32Array(rw);
+          for (let x = 0; x < rw; x++) {
+            cosT[x] = Math.cos(omega * x);
+            sinT[x] = -Math.sin(omega * x);
+          }
+          const tmpR = new Float32Array(rw);
+          const tmpI = new Float32Array(rw);
+          const buf1 = new Float32Array(rw);
+          const buf2 = new Float32Array(rw);
+          const rowRaw = new Float32Array(rw);
+          const rowBg = new Float32Array(rw);
+
+          for (let y = 0; y < rh; y++) {
+            const gy = (roi.y + y) * w + roi.x;
+            for (let x = 0; x < rw; x++) rowRaw[x] = gray[gy + x];
+            // Local DC removal
+            boxFilter1D(rowRaw, rowBg, rw, halfW);
+            for (let x = 0; x < rw; x++) {
+              const ac = rowRaw[x] - rowBg[x];
+              tmpR[x] = ac * cosT[x];
+              tmpI[x] = ac * sinT[x];
+            }
+            boxFilter1D(tmpR, buf1, rw, halfW);
+            boxFilter1D(buf1, buf2, rw, halfW2);
+            const off = y * rw;
+            for (let x = 0; x < rw; x++) C[off + x] = buf2[x];
+
+            boxFilter1D(tmpI, buf1, rw, halfW);
+            boxFilter1D(buf1, buf2, rw, halfW2);
+            for (let x = 0; x < rw; x++) S[off + x] = buf2[x];
+          }
+        } else {
+          const cosT = new Float32Array(rh);
+          const sinT = new Float32Array(rh);
+          for (let y = 0; y < rh; y++) {
+            cosT[y] = Math.cos(omega * y);
+            sinT[y] = -Math.sin(omega * y);
+          }
+          const tmpR = new Float32Array(rh);
+          const tmpI = new Float32Array(rh);
+          const buf1 = new Float32Array(rh);
+          const buf2 = new Float32Array(rh);
+          const colRaw = new Float32Array(rh);
+          const colBg = new Float32Array(rh);
+
+          for (let x = 0; x < rw; x++) {
+            for (let y = 0; y < rh; y++) colRaw[y] = gray[(roi.y + y) * w + (roi.x + x)];
+            boxFilter1D(colRaw, colBg, rh, halfW);
+            for (let y = 0; y < rh; y++) {
+              const ac = colRaw[y] - colBg[y];
+              tmpR[y] = ac * cosT[y];
+              tmpI[y] = ac * sinT[y];
+            }
+            boxFilter1D(tmpR, buf1, rh, halfW);
+            boxFilter1D(buf1, buf2, rh, halfW2);
+            for (let y = 0; y < rh; y++) C[y * rw + x] = buf2[y];
+
+            boxFilter1D(tmpI, buf1, rh, halfW);
+            boxFilter1D(buf1, buf2, rh, halfW2);
+            for (let y = 0; y < rh; y++) S[y * rw + x] = buf2[y];
+          }
+        }
+        return { C, S };
+      }
+
+      // 2D center-out phase unwrapping
+      function unwrap2D(wrapped, rw, rh) {
+        const out = new Float32Array(rw * rh);
+        const cx = rw >> 1;
+        const cy = rh >> 1;
+        out[cy * rw + cx] = wrapped[cy * rw + cx];
+
+        function unwrapStep(prev, curr) {
+          let d = curr - prev;
+          while (d > Math.PI) d -= 2 * Math.PI;
+          while (d < -Math.PI) d += 2 * Math.PI;
+          return prev + d;
+        }
+
+        // Unwrap center column up and down
+        for (let y = cy + 1; y < rh; y++) {
+          out[y * rw + cx] = unwrapStep(out[(y - 1) * rw + cx], wrapped[y * rw + cx]);
+        }
+        for (let y = cy - 1; y >= 0; y--) {
+          out[y * rw + cx] = unwrapStep(out[(y + 1) * rw + cx], wrapped[y * rw + cx]);
+        }
+
+        // Unwrap each row left and right from center column
+        for (let y = 0; y < rh; y++) {
+          const rowOff = y * rw;
+          for (let x = cx + 1; x < rw; x++) {
+            out[rowOff + x] = unwrapStep(out[rowOff + x - 1], wrapped[rowOff + x]);
+          }
+          for (let x = cx - 1; x >= 0; x--) {
+            out[rowOff + x] = unwrapStep(out[rowOff + x + 1], wrapped[rowOff + x]);
+          }
+        }
+        return out;
+      }
+
+      // Fit and subtract best-fit plane z = a*x + b*y + c
+      function subtractBestFitPlane(zArr, rw, rh) {
+        let sX = 0, sY = 0, sZ = 0;
+        let sXX = 0, sYY = 0, sXY = 0;
+        let sXZ = 0, sYZ = 0;
+        const n = rw * rh;
+
+        for (let y = 0; y < rh; y++) {
+          const row = y * rw;
+          for (let x = 0; x < rw; x++) {
+            const z = zArr[row + x];
+            sX += x; sY += y; sZ += z;
+            sXX += x * x; sYY += y * y; sXY += x * y;
+            sXZ += x * z; sYZ += y * z;
+          }
+        }
+
+        // Solve 3x3 normal equations via Cramer's rule
+        const m00 = sXX, m01 = sXY, m02 = sX;
+        const m10 = sXY, m11 = sYY, m12 = sY;
+        const m20 = sX,  m21 = sY,  m22 = n;
+        const b0 = sXZ, b1 = sYZ, b2 = sZ;
+
+        function det3(a00, a01, a02, a10, a11, a12, a20, a21, a22) {
+          return (
+            a00 * (a11 * a22 - a12 * a21) -
+            a01 * (a10 * a22 - a12 * a20) +
+            a02 * (a10 * a21 - a11 * a20)
+          );
+        }
+
+        const D = det3(m00, m01, m02, m10, m11, m12, m20, m21, m22);
+        if (Math.abs(D) < 1e-6) return;
+
+        const a = det3(b0, m01, m02, b1, m11, m12, b2, m21, m22) / D;
+        const b = det3(m00, b0, m02, m10, b1, m12, m20, b2, m22) / D;
+        const c = det3(m00, m01, b0, m10, m11, b1, m20, m21, b2) / D;
+
+        for (let y = 0; y < rh; y++) {
+          const row = y * rw;
+          for (let x = 0; x < rw; x++) {
+            zArr[row + x] -= a * x + b * y + c;
+          }
+        }
+      }
+
+      function captureReference() {
+        if (state.mode === "demo") {
+          const img = renderDemoFringe(false);
+          state.refImageData = img;
+          state.refGray = toGrayscale(img);
+          setStatus("基準平面取得済み (デモ)", "ok");
+        } else if (state.mode === "camera") {
+          if (!state.stream || videoEl.readyState < 2) {
+            showToast("先に「カメラ起動」を押してください");
+            return;
+          }
+          const vw = videoEl.videoWidth || 640;
+          const vh = videoEl.videoHeight || 480;
+          const targetW = 400;
+          const targetH = Math.max(220, Math.round((vh / vw) * targetW));
+          if (state.width !== targetW || state.height !== targetH) {
+            state.width = targetW;
+            state.height = targetH;
+            mainCanvas.width = targetW;
+            mainCanvas.height = targetH;
+            resetRoi();
+          }
+          workCanvas.width = state.width;
+          workCanvas.height = state.height;
+          workCtx.drawImage(videoEl, 0, 0, state.width, state.height);
+          const img = workCtx.getImageData(0, 0, state.width, state.height);
+          state.refImageData = img;
+          state.refGray = toGrayscale(img);
+          setStatus("基準平面取得済み (カメラ)", "ok");
+          showToast("基準平面 (Ref) を記録しました");
+        } else if (state.mode === "upload") {
+          if (!state.refImageData) {
+            showToast("基準平面 (Ref) 画像を選択してください");
+            return;
+          }
+          state.refGray = toGrayscale(state.refImageData);
+          setStatus("基準平面読込済み", "ok");
+        }
+        drawAll();
+      }
+
+      function grabDeformedFrame() {
+        if (state.mode === "demo") {
+          const img = renderDemoFringe(true);
+          state.defImageData = img;
+          state.defGray = toGrayscale(img);
+          return true;
+        }
+        if (state.mode === "camera") {
+          if (!state.stream || videoEl.readyState < 2) return false;
+          workCanvas.width = state.width;
+          workCanvas.height = state.height;
+          workCtx.drawImage(videoEl, 0, 0, state.width, state.height);
+          const img = workCtx.getImageData(0, 0, state.width, state.height);
+          state.defImageData = img;
+          state.defGray = toGrayscale(img);
+          return true;
+        }
+        if (state.mode === "upload") {
+          return Boolean(state.defGray);
+        }
+        return false;
+      }
+
+      function runMeasurement() {
+        if (!state.refGray) {
+          showToast("先に「基準平面を取得」を実行してください");
+          return;
+        }
+        if (!grabDeformedFrame()) {
+          showToast("測定対象の画像がありません");
+          return;
+        }
+
+        const w = state.width;
+        const roi = state.roi;
+        const rw = roi.w;
+        const rh = roi.h;
+        if (rw < 30 || rh < 30) return;
+
+        const vertical = fringeDir.value === "vertical";
+        const periodPx = estimateCarrierPeriod(state.refGray, w, roi, vertical);
+        state.detectedPeriodPx = periodPx;
+        document.getElementById("valCarrier").textContent =
+          parseFloat(carrierPeriodEl.value) >= 4
+            ? `${periodPx.toFixed(1)} px (手動)`
+            : `${periodPx.toFixed(1)} px (自動)`;
+
+        const refDem = demodulateROI(state.refGray, w, roi, periodPx, vertical);
+        const defDem = demodulateROI(state.defGray, w, roi, periodPx, vertical);
+
+        // Wrapped phase difference: arg(Z_def * conj(Z_ref))
+        const wrapped = new Float32Array(rw * rh);
+        for (let i = 0; i < rw * rh; i++) {
+          const cr = refDem.C[i];
+          const sr = refDem.S[i];
+          const cd = defDem.C[i];
+          const sd = defDem.S[i];
+          const re = cd * cr + sd * sr;
+          const im = sd * cr - cd * sr;
+          wrapped[i] = Math.atan2(im, re);
+        }
+
+        const unwrapped = unwrap2D(wrapped, rw, rh);
+        const mmPerRad = getMmPerRad();
+        const zMap = new Float32Array(rw * rh);
+        for (let i = 0; i < rw * rh; i++) {
+          zMap[i] = unwrapped[i] * mmPerRad;
+        }
+
+        if (removeTilt.checked) {
+          subtractBestFitPlane(zMap, rw, rh);
+        } else {
+          // Center mean at 0 for readability
+          let mean = 0;
+          for (let i = 0; i < zMap.length; i++) mean += zMap[i];
+          mean /= zMap.length;
+          for (let i = 0; i < zMap.length; i++) zMap[i] -= mean;
+        }
+
+        // Trim noisy filter border when computing stats
+        const pad = Math.min(Math.round(periodPx * 0.7), Math.floor(Math.min(rw, rh) * 0.12));
+        let minZ = Infinity;
+        let maxZ = -Infinity;
+        let sumSq = 0;
+        let count = 0;
+        for (let y = pad; y < rh - pad; y++) {
+          const row = y * rw;
+          for (let x = pad; x < rw - pad; x++) {
+            const v = zMap[row + x];
+            if (v < minZ) minZ = v;
+            if (v > maxZ) maxZ = v;
+            sumSq += v * v;
+            count++;
+          }
+        }
+        if (count === 0) { minZ = -1; maxZ = 1; count = 1; }
+        const pv = maxZ - minZ;
+        const rms = Math.sqrt(sumSq / count);
+
+        state.heightMap = zMap;
+        state.heightMeta = { rw, rh, minZ, maxZ, pv, rms, pad };
+        btnExportCsv.disabled = false;
+
+        statPv.textContent = `${pv.toFixed(2)} mm`;
+        statMax.textContent = `${maxZ >= 0 ? "+" : ""}${maxZ.toFixed(2)} mm`;
+        statMin.textContent = `${minZ >= 0 ? "+" : ""}${minZ.toFixed(2)} mm`;
+        statRms.textContent = `${rms.toFixed(2)} mm`;
+        cbMin.textContent = `${minZ.toFixed(2)}`;
+        cbMax.textContent = `${maxZ >= 0 ? "+" : ""}${maxZ.toFixed(2)}`;
+
+        setStatus(`計測完了 (ピッチ ${periodPx.toFixed(1)}px)`, "ok");
+        drawAll();
+      }
+
+      function jetColor(t) {
+        const x = Math.max(0, Math.min(1, t));
+        const r = Math.round(255 * Math.max(0, Math.min(1, 1.5 - Math.abs(4 * x - 3))));
+        const g = Math.round(255 * Math.max(0, Math.min(1, 1.5 - Math.abs(4 * x - 2))));
+        const b = Math.round(255 * Math.max(0, Math.min(1, 1.5 - Math.abs(4 * x - 1))));
+        return [r, g, b];
+      }
+
+      function drawAll() {
+        const w = state.width;
+        const h = state.height;
+        if (mainCanvas.width !== w || mainCanvas.height !== h) {
+          mainCanvas.width = w;
+          mainCanvas.height = h;
+        }
+        ctx.clearRect(0, 0, w, h);
+
+        if (state.defImageData) {
+          ctx.putImageData(state.defImageData, 0, 0);
+        } else if (state.refImageData) {
+          ctx.putImageData(state.refImageData, 0, 0);
+        } else if (state.mode === "camera" && state.stream && videoEl.readyState >= 2) {
+          ctx.drawImage(videoEl, 0, 0, w, h);
+        } else {
+          ctx.fillStyle = "#0f172a";
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = "#94a3b8";
+          ctx.font = "13px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("カメラを起動するか画像を選択してください", w / 2, h / 2);
+        }
+
+        const mode = displayMode.value;
+        if (state.heightMap && state.heightMeta && mode !== "raw") {
+          const { rw, rh, minZ, maxZ } = state.heightMeta;
+          const spanZ = Math.max(0.05, maxZ - minZ);
+          const overlay = ctx.createImageData(rw, rh);
+          const od = overlay.data;
+          const alphaVal = mode === "height" ? 255 : 175;
+          const contourStep = Math.max(0.2, spanZ / 8);
+
+          for (let y = 0; y < rh; y++) {
+            const row = y * rw;
+            for (let x = 0; x < rw; x++) {
+              const z = state.heightMap[row + x];
+              const t = (z - minZ) / spanZ;
+              let [r, g, b] = jetColor(t);
+              // Subtle contour lines in height mode
+              if (mode === "height") {
+                const frac = Math.abs(((z - minZ) / contourStep) % 1);
+                if (frac < 0.06) { r *= 0.35; g *= 0.35; b *= 0.35; }
+              }
+              const idx = (row + x) * 4;
+              od[idx] = r;
+              od[idx + 1] = g;
+              od[idx + 2] = b;
+              od[idx + 3] = alphaVal;
+            }
+          }
+          // Composite onto mainCanvas
+          workCanvas.width = rw;
+          workCanvas.height = rh;
+          workCtx.putImageData(overlay, 0, 0);
+          ctx.drawImage(workCanvas, state.roi.x, state.roi.y);
+
+          // Draw cross-section guide lines
+          const cx = state.roi.x + rw / 2;
+          const cy = state.roi.y + rh / 2;
+          ctx.save();
+          ctx.strokeStyle = "rgba(255,255,255,0.65)";
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(state.roi.x, cy);
+          ctx.lineTo(state.roi.x + rw, cy);
+          ctx.moveTo(cx, state.roi.y);
+          ctx.lineTo(cx, state.roi.y + rh);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // ROI frame
+        ctx.save();
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.strokeRect(state.roi.x, state.roi.y, state.roi.w, state.roi.h);
+        ctx.restore();
+
+        drawSectionCharts();
+      }
+
+      function drawSectionChart(canvas, c2d, data, minZ, maxZ, color, labelEl) {
+        const w = canvas.width;
+        const h = canvas.height;
+        c2d.clearRect(0, 0, w, h);
+        c2d.fillStyle = "#0b1220";
+        c2d.fillRect(0, 0, w, h);
+
+        if (!data || data.length < 2) {
+          labelEl.textContent = "—";
+          return;
+        }
+        const lo = Math.min(minZ, -0.1);
+        const hi = Math.max(maxZ, 0.1);
+        const span = Math.max(0.2, hi - lo);
+        labelEl.textContent = `${lo.toFixed(1)}〜+${hi.toFixed(1)}`;
+
+        // Zero reference line
+        const zeroY = h - 8 - ((0 - lo) / span) * (h - 16);
+        c2d.strokeStyle = "rgba(148,163,184,0.35)";
+        c2d.beginPath();
+        c2d.moveTo(0, zeroY);
+        c2d.lineTo(w, zeroY);
+        c2d.stroke();
+
+        // Curve
+        c2d.strokeStyle = color;
+        c2d.lineWidth = 2;
+        c2d.beginPath();
+        for (let i = 0; i < data.length; i++) {
+          const x = (i / (data.length - 1)) * (w - 8) + 4;
+          const y = h - 8 - ((data[i] - lo) / span) * (h - 16);
+          if (i === 0) c2d.moveTo(x, y);
+          else c2d.lineTo(x, y);
+        }
+        c2d.stroke();
+      }
+
+      function drawSectionCharts() {
+        if (!state.heightMap || !state.heightMeta) {
+          drawSectionChart(profXCanvas, pxCtx, null, -1, 1, "#38bdf8", profXRange);
+          drawSectionChart(profYCanvas, pyCtx, null, -1, 1, "#22c55e", profYRange);
+          return;
+        }
+        const { rw, rh, minZ, maxZ, pad } = state.heightMeta;
+        const midY = rh >> 1;
+        const midX = rw >> 1;
+        const xArr = [];
+        for (let x = pad; x < rw - pad; x++) xArr.push(state.heightMap[midY * rw + x]);
+        const yArr = [];
+        for (let y = pad; y < rh - pad; y++) yArr.push(state.heightMap[y * rw + midX]);
+
+        drawSectionChart(profXCanvas, pxCtx, xArr, minZ, maxZ, "#38bdf8", profXRange);
+        drawSectionChart(profYCanvas, pyCtx, yArr, minZ, maxZ, "#22c55e", profYRange);
+      }
+
+      // ROI drag
+      function canvasPoint(evt) {
+        const rect = mainCanvas.getBoundingClientRect();
+        return {
+          x: Math.max(0, Math.min(state.width, ((evt.clientX - rect.left) / rect.width) * state.width)),
+          y: Math.max(0, Math.min(state.height, ((evt.clientY - rect.top) / rect.height) * state.height)),
+        };
+      }
+      mainCanvas.addEventListener("pointerdown", (e) => {
+        state.dragging = true;
+        state.dragStart = canvasPoint(e);
+        mainCanvas.setPointerCapture(e.pointerId);
+      });
+      mainCanvas.addEventListener("pointermove", (e) => {
+        if (!state.dragging || !state.dragStart) return;
+        const pt = canvasPoint(e);
+        const x = Math.min(state.dragStart.x, pt.x);
+        const y = Math.min(state.dragStart.y, pt.y);
+        const w = Math.max(50, Math.abs(pt.x - state.dragStart.x));
+        const h = Math.max(40, Math.abs(pt.y - state.dragStart.y));
+        state.roi = {
+          x: Math.round(x),
+          y: Math.round(y),
+          w: Math.round(Math.min(w, state.width - x)),
+          h: Math.round(Math.min(h, state.height - y)),
+        };
+        roiPill.textContent = `ROI: ${state.roi.w}×${state.roi.h} px`;
+        drawAll();
+      });
+      mainCanvas.addEventListener("pointerup", () => {
+        if (state.dragging) {
+          state.dragging = false;
+          if (state.refGray && state.mode === "demo") runMeasurement();
+        }
+      });
+
+      // Camera
+      async function startCamera() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showToast("この環境ではカメラAPIを利用できません（HTTPSが必要です）");
+          setStatus("カメラ利用不可", "warn");
+          return;
+        }
+        stopCamera();
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: { ideal: state.facingMode },
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+            },
+            audio: false,
+          });
+          state.stream = stream;
+          videoEl.srcObject = stream;
+          await videoEl.play();
+          setStatus("カメラ稼働中 — 基準平面を取得してください", "ok");
+          showToast("内蔵カメラを起動しました");
+          previewLoop();
+        } catch (err) {
+          setStatus("カメラ許可エラー", "warn");
+          showToast("カメラ起動に失敗: " + (err.message || "権限を確認"));
+        }
+      }
+
+      function stopCamera() {
+        if (state.stream) {
+          state.stream.getTracks().forEach((t) => t.stop());
+          state.stream = null;
+        }
+      }
+
+      function previewLoop() {
+        if (state.mode !== "camera" || !state.stream) return;
+        if (!state.liveTracking && !state.heightMap) {
+          drawAll();
+        }
+        requestAnimationFrame(previewLoop);
+      }
+
+      function toggleLiveTracking() {
+        state.liveTracking = !state.liveTracking;
+        btnLiveTrack.textContent = state.liveTracking ? "連続計測: ON" : "連続計測: OFF";
+        btnLiveTrack.className = state.liveTracking ? "btn danger" : "btn";
+        clearInterval(state.liveTimer);
+        if (state.liveTracking) {
+          if (!state.refGray) captureReference();
+          state.liveTimer = setInterval(() => {
+            if (state.mode === "upload") return;
+            runMeasurement();
+          }, 300);
+        }
+      }
+
+      // Projector Pattern Generator Overlay
+      function drawProjectorPattern() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        projectorCanvas.width = w;
+        projectorCanvas.height = h;
+        const img = projCtx.createImageData(w, h);
+        const d = img.data;
+        const P = parseInt(projPitchPx.value, 10);
+        const type = projPatternType.value;
+        const k = (2 * Math.PI) / P;
+
+        for (let y = 0; y < h; y++) {
+          const sy = 0.5 + 0.5 * Math.cos(k * y);
+          for (let x = 0; x < w; x++) {
+            let v = 0;
+            if (type === "sinV") {
+              v = 0.5 + 0.5 * Math.cos(k * x);
+            } else if (type === "sinH") {
+              v = sy;
+            } else {
+              const sx = 0.5 + 0.5 * Math.cos(k * x);
+              v = 0.5 * (sx + sy);
+            }
+            const c = Math.round(v * 255);
+            const idx = (y * w + x) * 4;
+            d[idx] = c;
+            d[idx + 1] = c;
+            d[idx + 2] = c;
+            d[idx + 3] = 255;
+          }
+        }
+        projCtx.putImageData(img, 0, 0);
+      }
+
+      btnOpenProjector.addEventListener("click", () => {
+        projectorOverlay.style.display = "flex";
+        drawProjectorPattern();
+      });
+      btnCloseProj.addEventListener("click", () => {
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        }
+        projectorOverlay.style.display = "none";
+      });
+      btnFullscreenProj.addEventListener("click", () => {
+        if (projectorOverlay.requestFullscreen) {
+          projectorOverlay.requestFullscreen().catch(() => showToast("全画面切替がブロックされました"));
+        }
+      });
+      projPitchPx.addEventListener("input", drawProjectorPattern);
+      projPatternType.addEventListener("change", drawProjectorPattern);
+      window.addEventListener("resize", () => {
+        if (projectorOverlay.style.display === "flex") drawProjectorPattern();
+      });
+
+      // Mode switch
+      function switchMode(mode) {
+        state.mode = mode;
+        tabBtns.forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+        demoPanel.classList.toggle("hidden", mode !== "demo");
+        uploadPanel.classList.toggle("hidden", mode !== "upload");
+        btnStartCam.style.display = mode === "camera" ? "inline-flex" : "none";
+        btnSwitchCam.style.display = mode === "camera" ? "inline-flex" : "none";
+
+        if (state.liveTracking) toggleLiveTracking();
+        state.heightMap = null;
+        state.heightMeta = null;
+        state.defImageData = null;
+        state.defGray = null;
+
+        if (mode === "demo") {
+          stopCamera();
+          state.width = 400;
+          state.height = 250;
+          resetRoi();
+          captureReference();
+          runMeasurement();
+        } else if (mode === "camera") {
+          state.refImageData = null;
+          state.refGray = null;
+          setStatus("カメラ待機中 — 「カメラ起動」を押してください", "warn");
+          drawAll();
+        } else if (mode === "upload") {
+          stopCamera();
+          state.refImageData = null;
+          state.refGray = null;
+          setStatus("基準平面と測定平板の画像を選択", "warn");
+          drawAll();
+        }
+      }
+
+      tabBtns.forEach((b) => b.addEventListener("click", () => switchMode(b.dataset.mode)));
+
+      // File upload
+      function loadImageFile(file, isRef) {
+        if (!file) return;
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 440;
+          const scale = Math.min(1, maxW / img.width);
+          const w = Math.round(img.width * scale);
+          const h = Math.round(img.height * scale);
+          if (isRef || !state.refImageData) {
+            state.width = w;
+            state.height = h;
+            resetRoi();
+          }
+          workCanvas.width = state.width;
+          workCanvas.height = state.height;
+          workCtx.drawImage(img, 0, 0, state.width, state.height);
+          const data = workCtx.getImageData(0, 0, state.width, state.height);
+          if (isRef) {
+            state.refImageData = data;
+            state.refGray = toGrayscale(data);
+            setStatus("基準平面読込完了", "ok");
+          } else {
+            state.defImageData = data;
+            state.defGray = toGrayscale(data);
+            setStatus("測定平板読込完了", "ok");
+          }
+          URL.revokeObjectURL(url);
+          drawAll();
+          if (state.refGray && state.defGray) runMeasurement();
+        };
+        img.src = url;
+      }
+
+      document.getElementById("fileRef").addEventListener("change", (e) => loadImageFile(e.target.files[0], true));
+      document.getElementById("fileDef").addEventListener("change", (e) => loadImageFile(e.target.files[0], false));
+
+      // Buttons
+      btnStartCam.addEventListener("click", startCamera);
+      btnSwitchCam.addEventListener("click", () => {
+        state.facingMode = state.facingMode === "environment" ? "user" : "environment";
+        startCamera();
+      });
+      btnCaptureRef.addEventListener("click", captureReference);
+      btnRunOnce.addEventListener("click", runMeasurement);
+      btnLiveTrack.addEventListener("click", toggleLiveTracking);
+
+      btnExportCsv.addEventListener("click", () => {
+        if (!state.heightMap || !state.heightMeta) return;
+        const { rw, rh } = state.heightMeta;
+        const step = 4; // downsample grid for compact CSV
+        const lines = ["x_px,y_px,z_mm"];
+        for (let y = 0; y < rh; y += step) {
+          for (let x = 0; x < rw; x += step) {
+            lines.push(`${state.roi.x + x},${state.roi.y + y},${state.heightMap[y * rw + x].toFixed(4)}`);
+          }
+        }
+        const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "flatness_warpage_map.csv";
+        a.click();
+        URL.revokeObjectURL(a.href);
+        showToast("高さマップCSVをダウンロードしました");
+      });
+
+      // Parameter listeners
+      demoShape.addEventListener("change", () => { if (state.mode === "demo") runMeasurement(); });
+      demoAmp.addEventListener("input", () => {
+        document.getElementById("valDemoAmp").textContent = `${parseFloat(demoAmp.value).toFixed(2)} mm`;
+        if (state.mode === "demo") runMeasurement();
+      });
+      demoTilt.addEventListener("input", () => {
+        document.getElementById("valDemoTilt").textContent = `${parseFloat(demoTilt.value).toFixed(2)} mm`;
+        if (state.mode === "demo") runMeasurement();
+      });
+      removeTilt.addEventListener("change", () => { if (state.refGray && state.defGray) runMeasurement(); });
+      fringeDir.addEventListener("change", () => {
+        if (state.mode === "demo") {
+          captureReference();
+          runMeasurement();
+        } else if (state.refGray && state.defGray) {
+          runMeasurement();
+        }
+      });
+      displayMode.addEventListener("change", drawAll);
+      projAngle.addEventListener("input", () => {
+        document.getElementById("valAngle").textContent = `${projAngle.value}°`;
+        if (state.refGray && state.defGray) runMeasurement();
+      });
+      pitchMm.addEventListener("change", () => { if (state.refGray && state.defGray) runMeasurement(); });
+      carrierPeriodEl.addEventListener("input", () => {
+        const v = parseFloat(carrierPeriodEl.value);
+        document.getElementById("valCarrier").textContent = v >= 4 ? `${v.toFixed(1)} px (手動)` : "自動検出";
+        if (state.refGray && state.defGray) runMeasurement();
+      });
+
+      // Start in demo mode
+      switchMode("demo");
+    })();
+  </script>
+</body>
+</html>
