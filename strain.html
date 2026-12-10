@@ -1,0 +1,1271 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>2本線ビデオ伸び計 — スマホカメラ簡易ひずみ計測</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #273449;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #0284c7;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+      overflow-x: hidden;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-badge {
+      background: linear-gradient(135deg, #16a34a, #22c55e);
+      color: #052e16;
+      font-weight: 800;
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      letter-spacing: 0.04em;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .mode-tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--muted);
+      padding: 7px 11px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tab-btn.active {
+      background: var(--accent-2);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    .app-grid {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 12px;
+      padding: 12px;
+      max-width: 1360px;
+      margin: 0 auto;
+      align-items: start;
+    }
+    @media (max-width: 920px) {
+      .app-grid {
+        grid-template-columns: 1fr;
+        padding: 8px;
+        gap: 10px;
+      }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .viewport-wrap {
+      position: relative;
+      width: 100%;
+      background: #020617;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      touch-action: none;
+    }
+    #mainCanvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-height: 55vh;
+      object-fit: contain;
+      cursor: crosshair;
+    }
+    #videoEl { display: none; }
+    .hud-top {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      right: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .pill.ok { border-color: rgba(34, 197, 94, 0.65); color: #86efac; }
+    .pill.warn { border-color: rgba(245, 158, 11, 0.65); color: #fde68a; }
+    .action-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    button.btn {
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 9px 13px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 38px;
+    }
+    button.btn:active { transform: scale(0.98); }
+    button.btn.primary { background: var(--accent-2); border-color: var(--accent); color: #fff; }
+    button.btn.success { background: #15803d; border-color: #22c55e; color: #fff; }
+    button.btn.danger { background: #991b1b; border-color: #ef4444; color: #fff; }
+    button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+    @media (max-width: 600px) {
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    .stat-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .stat-label { font-size: 11px; color: var(--muted); }
+    .stat-val {
+      font-size: 16px;
+      font-weight: 700;
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+    .chart-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    @media (max-width: 640px) {
+      .chart-grid { grid-template-columns: 1fr; }
+    }
+    .sub-chart {
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+    }
+    .sub-chart-title {
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .sub-chart canvas {
+      display: block;
+      width: 100%;
+      height: 110px;
+    }
+    .side-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .section-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent);
+      margin: 0 0 8px 0;
+    }
+    .ctrl-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 10px;
+    }
+    .ctrl-row:last-child { margin-bottom: 0; }
+    .ctrl-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .ctrl-head strong { color: var(--text); font-variant-numeric: tabular-nums; }
+    input[type="range"], select, input[type="number"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+    select, input[type="number"] {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 8px;
+      font-size: 13px;
+    }
+    .file-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .file-label {
+      display: block;
+      text-align: center;
+      padding: 8px;
+      border-radius: 8px;
+      background: var(--panel-2);
+      border: 1px dashed var(--accent);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .file-label input { display: none; }
+    .note-box {
+      font-size: 12px;
+      color: var(--muted);
+      background: rgba(15, 23, 42, 0.55);
+      border-left: 3px solid var(--ok);
+      padding: 8px 10px;
+      border-radius: 0 8px 8px 0;
+    }
+    .toast {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0f172a;
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 9px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      z-index: 100;
+      display: none;
+      max-width: 92vw;
+      text-align: center;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="brand-badge">2-LINE EXTENSOMETER</span>
+      <h1>マジック2本線 ビデオ伸び計（簡易ひずみ計測）</h1>
+    </div>
+    <div class="mode-tabs" role="tablist">
+      <button type="button" class="tab-btn active" data-mode="demo">デモ（仮想引張）</button>
+      <button type="button" class="tab-btn" data-mode="camera">内蔵カメラ</button>
+      <button type="button" class="tab-btn" data-mode="upload">2画像読込</button>
+    </div>
+  </header>
+
+  <main class="app-grid">
+    <!-- Left: Viewport + Live Charts -->
+    <section class="card">
+      <div class="viewport-wrap">
+        <video id="videoEl" playsinline muted autoplay></video>
+        <canvas id="mainCanvas" width="560" height="320"></canvas>
+        <div class="hud-top">
+          <span class="pill ok" id="statusPill">デモ稼働中 — 基準L0取得済み</span>
+          <span class="pill" id="roiPill">計測帯: ドラッグで位置調整</span>
+        </div>
+      </div>
+
+      <div class="action-bar">
+        <button type="button" class="btn primary" id="btnStartCam" style="display:none;">カメラ起動</button>
+        <button type="button" class="btn" id="btnSwitchCam" style="display:none;">カメラ切替</button>
+        <button type="button" class="btn primary" id="btnCaptureRef">基準距離 L0 を記録</button>
+        <button type="button" class="btn success" id="btnRunOnce">1回計測</button>
+        <button type="button" class="btn" id="btnLiveTrack">連続計測: OFF</button>
+        <button type="button" class="btn" id="btnClearLog">グラフ消去</button>
+        <button type="button" class="btn" id="btnExportCsv" disabled>CSV出力</button>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-label">基準距離 L0</div>
+          <div class="stat-val" id="statL0">—</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">現在距離 L</div>
+          <div class="stat-val" id="statL">—</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">伸び量 ΔL</div>
+          <div class="stat-val" id="statDeltaL">—</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">公称ひずみ ε</div>
+          <div class="stat-val" id="statStrain" style="color:var(--ok);">—</div>
+        </div>
+      </div>
+
+      <div class="chart-grid">
+        <div class="sub-chart">
+          <div class="sub-chart-title">
+            <span>1D輝度プロファイル（2本線の検出位置）</span>
+            <span id="profilePeakInfo">—</span>
+          </div>
+          <canvas id="profileCanvas" width="320" height="110"></canvas>
+        </div>
+        <div class="sub-chart">
+          <div class="sub-chart-title">
+            <span>ひずみ ε (%) の時系列</span>
+            <span id="historyCount">0 点</span>
+          </div>
+          <canvas id="historyCanvas" width="320" height="110"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right: Controls -->
+    <aside class="side-stack">
+      <section class="card" id="demoPanel">
+        <h2 class="section-title">仮想引張テスト（2本線マーカー）</h2>
+        <div class="ctrl-row">
+          <div class="ctrl-head"><span>引張ひずみ（伸び率）</span><strong id="valDemoStrain">+5.0 %</strong></div>
+          <input type="range" id="demoStrain" min="-10" max="25" step="0.2" value="5.0" />
+        </div>
+        <div class="ctrl-row">
+          <div class="ctrl-head"><span>全体ズレ（手ブレ模擬）</span><strong id="valDemoShift">+6.0 px</strong></div>
+          <input type="range" id="demoShift" min="-30" max="30" step="0.5" value="6.0" />
+        </div>
+        <div class="action-bar" style="margin-top:6px;">
+          <button type="button" class="btn primary" id="btnDemoAnim" style="width:100%;">引張サイクル自動再生: OFF</button>
+        </div>
+      </section>
+
+      <section class="card hidden" id="uploadPanel">
+        <h2 class="section-title">静止画ペア読込</h2>
+        <div class="file-row">
+          <label class="file-label">
+            変形前 (L0)
+            <input type="file" id="fileRef" accept="image/*" />
+          </label>
+          <label class="file-label">
+            変形後 (L)
+            <input type="file" id="fileDef" accept="image/*" />
+          </label>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2 class="section-title">検出・校正設定</h2>
+        <div class="ctrl-row">
+          <div class="ctrl-head"><span>線の色（コントラスト）</span></div>
+          <select id="linePolarity">
+            <option value="dark">白・明背景に黒線（黒マジック）</option>
+            <option value="light">黒・暗背景に白線（白ペン）</option>
+          </select>
+        </div>
+        <div class="ctrl-row">
+          <div class="ctrl-head"><span>計測方向</span></div>
+          <select id="measureAxis">
+            <option value="x">横方向（縦に2本線を引く）</option>
+            <option value="y">縦方向（横に2本線を引く）</option>
+          </select>
+        </div>
+        <div class="ctrl-row">
+          <div class="ctrl-head"><span>最小線間隔（誤検出防止）</span><strong id="valMinGap">20 %</strong></div>
+          <input type="range" id="minGapPct" min="8" max="45" step="1" value="20" />
+        </div>
+        <div class="ctrl-row">
+          <div class="ctrl-head"><span>実長校正: 初期標点距離 L0 (mm)</span></div>
+          <input type="number" id="gaugeMm" min="0" step="0.5" value="50" placeholder="0 = px表示" />
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="note-box">
+          <strong>なぜ2本線が簡単＆高精度？</strong><br />
+          ① 帯状の領域を平均化して1次元プロファイル化するため、<strong>スマホのノイズや線の多少のにじみに強い</strong>です。<br />
+          ② 2本の<strong>相対距離</strong>を測るため、手ブレによる平行移動が相殺されます。<br />
+          ③ 定規で「50 mm」間隔に黒マジックで2本線を引けば、そのまま mm 単位で伸びが読めます。
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <div class="toast" id="toastEl"></div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const videoEl = document.getElementById("videoEl");
+      const mainCanvas = document.getElementById("mainCanvas");
+      const ctx = mainCanvas.getContext("2d", { willReadFrequently: true });
+      const profileCanvas = document.getElementById("profileCanvas");
+      const pCtx = profileCanvas.getContext("2d");
+      const historyCanvas = document.getElementById("historyCanvas");
+      const hCtx = historyCanvas.getContext("2d");
+
+      const statusPill = document.getElementById("statusPill");
+      const roiPill = document.getElementById("roiPill");
+      const toastEl = document.getElementById("toastEl");
+
+      const demoPanel = document.getElementById("demoPanel");
+      const uploadPanel = document.getElementById("uploadPanel");
+      const btnStartCam = document.getElementById("btnStartCam");
+      const btnSwitchCam = document.getElementById("btnSwitchCam");
+      const btnCaptureRef = document.getElementById("btnCaptureRef");
+      const btnRunOnce = document.getElementById("btnRunOnce");
+      const btnLiveTrack = document.getElementById("btnLiveTrack");
+      const btnClearLog = document.getElementById("btnClearLog");
+      const btnExportCsv = document.getElementById("btnExportCsv");
+      const btnDemoAnim = document.getElementById("btnDemoAnim");
+
+      const tabBtns = Array.from(document.querySelectorAll(".tab-btn"));
+
+      const demoStrain = document.getElementById("demoStrain");
+      const demoShift = document.getElementById("demoShift");
+      const linePolarity = document.getElementById("linePolarity");
+      const measureAxis = document.getElementById("measureAxis");
+      const minGapPct = document.getElementById("minGapPct");
+      const gaugeMmEl = document.getElementById("gaugeMm");
+
+      const statL0 = document.getElementById("statL0");
+      const statL = document.getElementById("statL");
+      const statDeltaL = document.getElementById("statDeltaL");
+      const statStrain = document.getElementById("statStrain");
+      const profilePeakInfo = document.getElementById("profilePeakInfo");
+      const historyCount = document.getElementById("historyCount");
+
+      const workCanvas = document.createElement("canvas");
+      const workCtx = workCanvas.getContext("2d", { willReadFrequently: true });
+
+      const state = {
+        mode: "demo",
+        width: 560,
+        height: 320,
+        band: { x: 60, y: 80, w: 440, h: 160 },
+        dragging: false,
+        dragStart: null,
+        L0: null,
+        lastDetection: null,
+        currentImageData: null,
+        refImageData: null,
+        defImageData: null,
+        stream: null,
+        facingMode: "environment",
+        liveTracking: false,
+        liveTimer: null,
+        demoAnimating: false,
+        demoAnimId: null,
+        demoPhase: 0,
+        history: [], // { t, L, dL, strain }
+        tStart: performance.now(),
+        toastTimer: null,
+      };
+
+      function showToast(msg, ms = 2500) {
+        toastEl.textContent = msg;
+        toastEl.style.display = "block";
+        clearTimeout(state.toastTimer);
+        state.toastTimer = setTimeout(() => {
+          toastEl.style.display = "none";
+        }, ms);
+      }
+
+      function setStatus(text, kind = "") {
+        statusPill.textContent = text;
+        statusPill.className = "pill" + (kind ? " " + kind : "");
+      }
+
+      function resetBandDefault() {
+        if (measureAxis.value === "x") {
+          state.band = {
+            x: Math.round(state.width * 0.1),
+            y: Math.round(state.height * 0.25),
+            w: Math.round(state.width * 0.8),
+            h: Math.round(state.height * 0.5),
+          };
+        } else {
+          state.band = {
+            x: Math.round(state.width * 0.25),
+            y: Math.round(state.height * 0.1),
+            w: Math.round(state.width * 0.5),
+            h: Math.round(state.height * 0.8),
+          };
+        }
+      }
+
+      function renderDemoImage(strainPct, shiftPx) {
+        const w = state.width;
+        const h = state.height;
+        workCanvas.width = w;
+        workCanvas.height = h;
+
+        const isDarkLine = linePolarity.value === "dark";
+        // Background
+        workCtx.fillStyle = isDarkLine ? "#0f172a" : "#e2e8f0";
+        workCtx.fillRect(0, 0, w, h);
+
+        // Specimen strip
+        const axis = measureAxis.value;
+        const eps = strainPct / 100;
+        const baseGauge = 200; // px
+        const currGauge = baseGauge * (1 + eps);
+
+        workCtx.fillStyle = isDarkLine ? "#e2e8f0" : "#1e293b";
+        if (axis === "x") {
+          workCtx.fillRect(20, 48, w - 40, h - 96);
+        } else {
+          workCtx.fillRect(90, 14, w - 180, h - 28);
+        }
+
+        // Draw two slightly organic marker lines
+        workCtx.strokeStyle = isDarkLine ? "#0f172a" : "#f8fafc";
+        workCtx.lineWidth = 6;
+        workCtx.lineCap = "round";
+
+        if (axis === "x") {
+          const cx = w / 2 + shiftPx;
+          const x1 = cx - currGauge / 2;
+          const x2 = cx + currGauge / 2;
+          [x1, x2].forEach((lx, idx) => {
+            workCtx.beginPath();
+            for (let y = 56; y <= h - 56; y += 8) {
+              const wobble = Math.sin(y * 0.08 + idx * 2) * 0.6;
+              if (y === 56) workCtx.moveTo(lx + wobble, y);
+              else workCtx.lineTo(lx + wobble, y);
+            }
+            workCtx.stroke();
+          });
+        } else {
+          const cy = h / 2 + shiftPx;
+          const y1 = cy - currGauge / 2;
+          const y2 = cy + currGauge / 2;
+          [y1, y2].forEach((ly, idx) => {
+            workCtx.beginPath();
+            for (let x = 100; x <= w - 100; x += 8) {
+              const wobble = Math.sin(x * 0.08 + idx * 2) * 0.6;
+              if (x === 100) workCtx.moveTo(x, ly + wobble);
+              else workCtx.lineTo(x, ly + wobble);
+            }
+            workCtx.stroke();
+          });
+        }
+        return workCtx.getImageData(0, 0, w, h);
+      }
+
+      // Extract 1D averaged intensity profile & detect 2 strongest marker lines with sub-pixel centroid
+      function detectTwoLines(imageData) {
+        const w = imageData.width;
+        const h = imageData.height;
+        const d = imageData.data;
+        const b = state.band;
+        const axis = measureAxis.value;
+        const isDark = linePolarity.value === "dark";
+
+        const x0 = Math.max(0, b.x);
+        const y0 = Math.max(0, b.y);
+        const x1 = Math.min(w, b.x + b.w);
+        const y1 = Math.min(h, b.y + b.h);
+
+        const len = axis === "x" ? x1 - x0 : y1 - y0;
+        const span = axis === "x" ? y1 - y0 : x1 - x0;
+        if (len < 20 || span < 4) return null;
+
+        const raw = new Float32Array(len);
+        if (axis === "x") {
+          for (let i = 0; i < len; i++) {
+            const px = x0 + i;
+            let sum = 0;
+            for (let py = y0; py < y1; py++) {
+              const idx = (py * w + px) * 4;
+              sum += 0.299 * d[idx] + 0.587 * d[idx + 1] + 0.114 * d[idx + 2];
+            }
+            raw[i] = sum / span;
+          }
+        } else {
+          for (let i = 0; i < len; i++) {
+            const py = y0 + i;
+            let sum = 0;
+            for (let px = x0; px < x1; px++) {
+              const idx = (py * w + px) * 4;
+              sum += 0.299 * d[idx] + 0.587 * d[idx + 1] + 0.114 * d[idx + 2];
+            }
+            raw[i] = sum / span;
+          }
+        }
+
+        // Convert to line-strength signal (positive peak at the marker line)
+        let minV = Infinity;
+        let maxV = -Infinity;
+        for (let i = 0; i < len; i++) {
+          if (raw[i] < minV) minV = raw[i];
+          if (raw[i] > maxV) maxV = raw[i];
+        }
+        const sig = new Float32Array(len);
+        for (let i = 0; i < len; i++) {
+          sig[i] = isDark ? maxV - raw[i] : raw[i] - minV;
+        }
+
+        // Light 3-tap smoothing for stable peak finding
+        const smooth = new Float32Array(len);
+        for (let i = 0; i < len; i++) {
+          const a = sig[Math.max(0, i - 1)];
+          const c = sig[i];
+          const e = sig[Math.min(len - 1, i + 1)];
+          smooth[i] = 0.25 * a + 0.5 * c + 0.25 * e;
+        }
+
+        // Find strongest peak p1
+        let p1 = 0;
+        let v1 = -1;
+        for (let i = 2; i < len - 2; i++) {
+          if (smooth[i] > v1) {
+            v1 = smooth[i];
+            p1 = i;
+          }
+        }
+
+        // Find second strongest peak p2 separated by at least minGap
+        const minGap = Math.max(10, Math.round((parseInt(minGapPct.value, 10) / 100) * len));
+        let p2 = -1;
+        let v2 = -1;
+        for (let i = 2; i < len - 2; i++) {
+          if (Math.abs(i - p1) < minGap) continue;
+          if (smooth[i] > v2) {
+            v2 = smooth[i];
+            p2 = i;
+          }
+        }
+
+        if (p2 < 0 || v1 < 12 || v2 < 12) {
+          return { raw, sig: smooth, pos1: null, pos2: null, dist: null };
+        }
+
+        // Sub-pixel centroid around each peak (window +/- 6 px, above half-max)
+        function subpixelCenter(peakIdx, peakVal) {
+          const halfH = peakVal * 0.45;
+          let sumW = 0;
+          let sumWX = 0;
+          const r = 7;
+          for (let k = Math.max(0, peakIdx - r); k <= Math.min(len - 1, peakIdx + r); k++) {
+            const wgt = Math.max(0, smooth[k] - halfH);
+            sumW += wgt;
+            sumWX += wgt * k;
+          }
+          const localPos = sumW > 1e-4 ? sumWX / sumW : peakIdx;
+          return (axis === "x" ? x0 : y0) + localPos;
+        }
+
+        const c1 = subpixelCenter(p1, v1);
+        const c2 = subpixelCenter(p2, v2);
+        const pos1 = Math.min(c1, c2);
+        const pos2 = Math.max(c1, c2);
+        const dist = pos2 - pos1;
+
+        return {
+          raw,
+          sig: smooth,
+          offset: axis === "x" ? x0 : y0,
+          pos1,
+          pos2,
+          dist,
+        };
+      }
+
+      function grabCurrentImage() {
+        if (state.mode === "demo") {
+          const img = renderDemoImage(parseFloat(demoStrain.value), parseFloat(demoShift.value));
+          state.currentImageData = img;
+          return img;
+        }
+        if (state.mode === "camera") {
+          if (!state.stream || videoEl.readyState < 2) return null;
+          const vw = videoEl.videoWidth || 640;
+          const vh = videoEl.videoHeight || 480;
+          const targetW = 560;
+          const targetH = Math.max(240, Math.round((vh / vw) * targetW));
+          if (state.width !== targetW || state.height !== targetH) {
+            state.width = targetW;
+            state.height = targetH;
+            mainCanvas.width = targetW;
+            mainCanvas.height = targetH;
+            resetBandDefault();
+          }
+          workCanvas.width = state.width;
+          workCanvas.height = state.height;
+          workCtx.drawImage(videoEl, 0, 0, state.width, state.height);
+          const img = workCtx.getImageData(0, 0, state.width, state.height);
+          state.currentImageData = img;
+          return img;
+        }
+        if (state.mode === "upload") {
+          return state.defImageData || state.refImageData;
+        }
+        return null;
+      }
+
+      function captureReferenceL0() {
+        let img = null;
+        if (state.mode === "demo") {
+          img = renderDemoImage(0, 0);
+          state.currentImageData = img;
+        } else if (state.mode === "camera") {
+          if (!state.stream || videoEl.readyState < 2) {
+            showToast("先に「カメラ起動」を押してください");
+            return;
+          }
+          img = grabCurrentImage();
+        } else if (state.mode === "upload") {
+          img = state.refImageData;
+          if (!img) {
+            showToast("変形前 (L0) 画像を選択してください");
+            return;
+          }
+          state.currentImageData = img;
+        }
+
+        const det = detectTwoLines(img);
+        if (!det || !det.dist) {
+          showToast("2本の線を検出できませんでした。計測帯の位置や線の色を確認してください");
+          setStatus("2本線未検出", "warn");
+          drawAll();
+          return;
+        }
+
+        state.L0 = det.dist;
+        state.lastDetection = det;
+        state.history = [];
+        state.tStart = performance.now();
+        btnExportCsv.disabled = true;
+
+        updateReadouts(det.dist);
+        setStatus(`基準L0取得済み (${det.dist.toFixed(1)} px)`, "ok");
+        drawAll();
+      }
+
+      function measureOnce(recordHistory = true) {
+        const img = grabCurrentImage();
+        if (!img) {
+          showToast("画像またはカメラ映像がありません");
+          return;
+        }
+        const det = detectTwoLines(img);
+        state.lastDetection = det;
+
+        if (!det || !det.dist) {
+          setStatus("2本線を見失いました", "warn");
+          drawAll();
+          return;
+        }
+
+        if (!state.L0) {
+          state.L0 = det.dist;
+        }
+
+        const L = det.dist;
+        const dL = L - state.L0;
+        const strain = (dL / state.L0) * 100;
+
+        if (recordHistory) {
+          const tSec = (performance.now() - state.tStart) / 1000;
+          state.history.push({ t: tSec, L, dL, strain });
+          if (state.history.length > 240) state.history.shift();
+          btnExportCsv.disabled = false;
+        }
+
+        updateReadouts(L);
+        setStatus("計測中 — 2本線ロック", "ok");
+        drawAll();
+      }
+
+      function updateReadouts(L) {
+        const L0 = state.L0;
+        const gaugeMm = parseFloat(gaugeMmEl.value) || 0;
+        if (!L0) {
+          statL0.textContent = "—";
+          statL.textContent = "—";
+          statDeltaL.textContent = "—";
+          statStrain.textContent = "—";
+          return;
+        }
+        const dLpx = L - L0;
+        const strain = (dLpx / L0) * 100;
+
+        if (gaugeMm > 0) {
+          const mmPerPx = gaugeMm / L0;
+          statL0.textContent = `${gaugeMm.toFixed(2)} mm`;
+          statL.textContent = `${(L * mmPerPx).toFixed(2)} mm`;
+          statDeltaL.textContent = `${dLpx >= 0 ? "+" : ""}${(dLpx * mmPerPx).toFixed(2)} mm`;
+        } else {
+          statL0.textContent = `${L0.toFixed(1)} px`;
+          statL.textContent = `${L.toFixed(1)} px`;
+          statDeltaL.textContent = `${dLpx >= 0 ? "+" : ""}${dLpx.toFixed(2)} px`;
+        }
+        statStrain.textContent = `${strain >= 0 ? "+" : ""}${strain.toFixed(2)} %`;
+        historyCount.textContent = `${state.history.length} 点`;
+      }
+
+      function drawAll() {
+        const w = state.width;
+        const h = state.height;
+        if (mainCanvas.width !== w || mainCanvas.height !== h) {
+          mainCanvas.width = w;
+          mainCanvas.height = h;
+        }
+        ctx.clearRect(0, 0, w, h);
+
+        if (state.currentImageData) {
+          ctx.putImageData(state.currentImageData, 0, 0);
+        } else if (state.mode === "camera" && state.stream && videoEl.readyState >= 2) {
+          ctx.drawImage(videoEl, 0, 0, w, h);
+        } else {
+          ctx.fillStyle = "#0f172a";
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = "#94a3b8";
+          ctx.font = "14px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("カメラを起動するか画像を選択してください", w / 2, h / 2);
+        }
+
+        // Draw measurement band
+        const b = state.band;
+        ctx.save();
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.strokeRect(b.x, b.y, b.w, b.h);
+        ctx.fillStyle = "rgba(56, 189, 248, 0.08)";
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+        ctx.restore();
+
+        // Draw detected lines + gauge span arrow
+        const det = state.lastDetection;
+        if (det && det.pos1 !== null && det.pos2 !== null) {
+          const axis = measureAxis.value;
+          ctx.save();
+          ctx.strokeStyle = "#22c55e";
+          ctx.lineWidth = 2.5;
+          if (axis === "x") {
+            [det.pos1, det.pos2].forEach((px) => {
+              ctx.beginPath();
+              ctx.moveTo(px, b.y);
+              ctx.lineTo(px, b.y + b.h);
+              ctx.stroke();
+            });
+            const midY = b.y + b.h / 2;
+            ctx.strokeStyle = "#facc15";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(det.pos1, midY);
+            ctx.lineTo(det.pos2, midY);
+            ctx.stroke();
+          } else {
+            [det.pos1, det.pos2].forEach((py) => {
+              ctx.beginPath();
+              ctx.moveTo(b.x, py);
+              ctx.lineTo(b.x + b.w, py);
+              ctx.stroke();
+            });
+            const midX = b.x + b.w / 2;
+            ctx.strokeStyle = "#facc15";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(midX, det.pos1);
+            ctx.lineTo(midX, det.pos2);
+            ctx.stroke();
+          }
+          ctx.restore();
+          profilePeakInfo.textContent = `L = ${det.dist.toFixed(2)} px`;
+        } else {
+          profilePeakInfo.textContent = "未検出";
+        }
+
+        drawProfileChart(det);
+        drawHistoryChart();
+      }
+
+      function drawProfileChart(det) {
+        const w = profileCanvas.width;
+        const h = profileCanvas.height;
+        pCtx.clearRect(0, 0, w, h);
+        pCtx.fillStyle = "#0b1220";
+        pCtx.fillRect(0, 0, w, h);
+
+        if (!det || !det.sig || det.sig.length < 2) return;
+        const sig = det.sig;
+        const n = sig.length;
+        let maxS = 1;
+        for (let i = 0; i < n; i++) if (sig[i] > maxS) maxS = sig[i];
+
+        pCtx.strokeStyle = "#38bdf8";
+        pCtx.lineWidth = 1.6;
+        pCtx.beginPath();
+        for (let i = 0; i < n; i++) {
+          const x = (i / (n - 1)) * w;
+          const y = h - 8 - (sig[i] / maxS) * (h - 18);
+          if (i === 0) pCtx.moveTo(x, y);
+          else pCtx.lineTo(x, y);
+        }
+        pCtx.stroke();
+
+        if (det.pos1 !== null && det.pos2 !== null) {
+          pCtx.strokeStyle = "#22c55e";
+          pCtx.lineWidth = 1.5;
+          [det.pos1 - det.offset, det.pos2 - det.offset].forEach((idx) => {
+            const x = (idx / (n - 1)) * w;
+            pCtx.beginPath();
+            pCtx.moveTo(x, 4);
+            pCtx.lineTo(x, h - 4);
+            pCtx.stroke();
+          });
+        }
+      }
+
+      function drawHistoryChart() {
+        const w = historyCanvas.width;
+        const h = historyCanvas.height;
+        hCtx.clearRect(0, 0, w, h);
+        hCtx.fillStyle = "#0b1220";
+        hCtx.fillRect(0, 0, w, h);
+
+        const hist = state.history;
+        if (hist.length < 2) {
+          hCtx.fillStyle = "#64748b";
+          hCtx.font = "11px sans-serif";
+          hCtx.textAlign = "center";
+          hCtx.fillText("連続計測または1回計測で履歴を表示", w / 2, h / 2 + 4);
+          return;
+        }
+
+        let minE = 0;
+        let maxE = 1;
+        for (const p of hist) {
+          if (p.strain < minE) minE = p.strain;
+          if (p.strain > maxE) maxE = p.strain;
+        }
+        if (Math.abs(maxE - minE) < 0.5) {
+          minE -= 0.5;
+          maxE += 0.5;
+        }
+
+        // Zero line
+        const zeroY = h - 10 - ((0 - minE) / (maxE - minE)) * (h - 20);
+        hCtx.strokeStyle = "rgba(148, 163, 184, 0.3)";
+        hCtx.beginPath();
+        hCtx.moveTo(0, zeroY);
+        hCtx.lineTo(w, zeroY);
+        hCtx.stroke();
+
+        hCtx.strokeStyle = "#22c55e";
+        hCtx.lineWidth = 2;
+        hCtx.beginPath();
+        hist.forEach((p, idx) => {
+          const x = (idx / (hist.length - 1)) * (w - 8) + 4;
+          const y = h - 10 - ((p.strain - minE) / (maxE - minE)) * (h - 20);
+          if (idx === 0) hCtx.moveTo(x, y);
+          else hCtx.lineTo(x, y);
+        });
+        hCtx.stroke();
+      }
+
+      // Drag measurement band
+      function canvasPoint(evt) {
+        const rect = mainCanvas.getBoundingClientRect();
+        return {
+          x: Math.max(0, Math.min(state.width, ((evt.clientX - rect.left) / rect.width) * state.width)),
+          y: Math.max(0, Math.min(state.height, ((evt.clientY - rect.top) / rect.height) * state.height)),
+        };
+      }
+
+      mainCanvas.addEventListener("pointerdown", (e) => {
+        state.dragging = true;
+        state.dragStart = canvasPoint(e);
+        mainCanvas.setPointerCapture(e.pointerId);
+      });
+      mainCanvas.addEventListener("pointermove", (e) => {
+        if (!state.dragging || !state.dragStart) return;
+        const pt = canvasPoint(e);
+        const x = Math.min(state.dragStart.x, pt.x);
+        const y = Math.min(state.dragStart.y, pt.y);
+        const w = Math.max(50, Math.abs(pt.x - state.dragStart.x));
+        const h = Math.max(30, Math.abs(pt.y - state.dragStart.y));
+        state.band = {
+          x: Math.round(x),
+          y: Math.round(y),
+          w: Math.round(Math.min(w, state.width - x)),
+          h: Math.round(Math.min(h, state.height - y)),
+        };
+        roiPill.textContent = `計測帯: ${state.band.w}×${state.band.h} px`;
+        drawAll();
+      });
+      mainCanvas.addEventListener("pointerup", () => {
+        if (state.dragging) {
+          state.dragging = false;
+          if (state.mode === "demo") measureOnce(false);
+        }
+      });
+
+      // Camera
+      async function startCamera() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showToast("この環境ではカメラAPIを利用できません（HTTPSが必要です）");
+          setStatus("カメラ利用不可", "warn");
+          return;
+        }
+        stopCamera();
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: { ideal: state.facingMode },
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+            },
+            audio: false,
+          });
+          state.stream = stream;
+          videoEl.srcObject = stream;
+          await videoEl.play();
+          setStatus("カメラ稼働中 — 「基準L0を記録」を押してください", "ok");
+          showToast("内蔵カメラを起動しました");
+          previewLoop();
+        } catch (err) {
+          setStatus("カメラ許可エラー", "warn");
+          showToast("カメラ起動に失敗: " + (err.message || "権限を確認"));
+        }
+      }
+
+      function stopCamera() {
+        if (state.stream) {
+          state.stream.getTracks().forEach((t) => t.stop());
+          state.stream = null;
+        }
+      }
+
+      function previewLoop() {
+        if (state.mode !== "camera" || !state.stream) return;
+        if (!state.liveTracking) {
+          grabCurrentImage();
+          drawAll();
+        }
+        requestAnimationFrame(previewLoop);
+      }
+
+      function toggleLiveTracking() {
+        state.liveTracking = !state.liveTracking;
+        btnLiveTrack.textContent = state.liveTracking ? "連続計測: ON" : "連続計測: OFF";
+        btnLiveTrack.className = state.liveTracking ? "btn danger" : "btn";
+        clearInterval(state.liveTimer);
+        if (state.liveTracking) {
+          if (!state.L0) captureReferenceL0();
+          state.liveTimer = setInterval(() => {
+            if (state.mode === "upload") return;
+            measureOnce(true);
+          }, 120);
+        }
+      }
+
+      function toggleDemoAnim() {
+        state.demoAnimating = !state.demoAnimating;
+        btnDemoAnim.textContent = state.demoAnimating ? "引張サイクル自動再生: ON" : "引張サイクル自動再生: OFF";
+        btnDemoAnim.className = state.demoAnimating ? "btn danger" : "btn primary";
+        cancelAnimationFrame(state.demoAnimId);
+        if (state.demoAnimating) {
+          const step = () => {
+            if (!state.demoAnimating || state.mode !== "demo") return;
+            state.demoPhase += 0.04;
+            const s = (Math.sin(state.demoPhase) * 0.5 + 0.5) * 14; // 0% to 14%
+            demoStrain.value = s.toFixed(1);
+            document.getElementById("valDemoStrain").textContent = `+${s.toFixed(1)} %`;
+            measureOnce(true);
+            state.demoAnimId = requestAnimationFrame(step);
+          };
+          state.demoAnimId = requestAnimationFrame(step);
+        }
+      }
+
+      function switchMode(mode) {
+        state.mode = mode;
+        tabBtns.forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+        demoPanel.classList.toggle("hidden", mode !== "demo");
+        uploadPanel.classList.toggle("hidden", mode !== "upload");
+        btnStartCam.style.display = mode === "camera" ? "inline-flex" : "none";
+        btnSwitchCam.style.display = mode === "camera" ? "inline-flex" : "none";
+
+        if (state.liveTracking) toggleLiveTracking();
+        if (state.demoAnimating) toggleDemoAnim();
+
+        state.L0 = null;
+        state.lastDetection = null;
+        state.history = [];
+
+        if (mode === "demo") {
+          stopCamera();
+          state.width = 560;
+          state.height = 320;
+          resetBandDefault();
+          captureReferenceL0();
+          measureOnce(true);
+        } else if (mode === "camera") {
+          state.currentImageData = null;
+          setStatus("カメラ待機中 — 「カメラ起動」を押してください", "warn");
+          drawAll();
+        } else if (mode === "upload") {
+          stopCamera();
+          state.refImageData = null;
+          state.defImageData = null;
+          state.currentImageData = null;
+          setStatus("2枚の画像を選択してください", "warn");
+          drawAll();
+        }
+      }
+
+      tabBtns.forEach((b) => b.addEventListener("click", () => switchMode(b.dataset.mode)));
+
+      function loadImageFile(file, isRef) {
+        if (!file) return;
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 640;
+          const scale = Math.min(1, maxW / img.width);
+          const w = Math.round(img.width * scale);
+          const h = Math.round(img.height * scale);
+          if (isRef || !state.refImageData) {
+            state.width = w;
+            state.height = h;
+            resetBandDefault();
+          }
+          workCanvas.width = state.width;
+          workCanvas.height = state.height;
+          workCtx.drawImage(img, 0, 0, state.width, state.height);
+          const data = workCtx.getImageData(0, 0, state.width, state.height);
+          if (isRef) {
+            state.refImageData = data;
+            captureReferenceL0();
+          } else {
+            state.defImageData = data;
+            state.currentImageData = data;
+            measureOnce(true);
+          }
+          URL.revokeObjectURL(url);
+        };
+        img.src = url;
+      }
+
+      document.getElementById("fileRef").addEventListener("change", (e) => loadImageFile(e.target.files[0], true));
+      document.getElementById("fileDef").addEventListener("change", (e) => loadImageFile(e.target.files[0], false));
+
+      btnStartCam.addEventListener("click", startCamera);
+      btnSwitchCam.addEventListener("click", () => {
+        state.facingMode = state.facingMode === "environment" ? "user" : "environment";
+        startCamera();
+      });
+      btnCaptureRef.addEventListener("click", captureReferenceL0);
+      btnRunOnce.addEventListener("click", () => measureOnce(true));
+      btnLiveTrack.addEventListener("click", toggleLiveTracking);
+      btnDemoAnim.addEventListener("click", toggleDemoAnim);
+      btnClearLog.addEventListener("click", () => {
+        state.history = [];
+        historyCount.textContent = "0 点";
+        btnExportCsv.disabled = true;
+        drawHistoryChart();
+      });
+
+      btnExportCsv.addEventListener("click", () => {
+        if (!state.history.length) return;
+        const gaugeMm = parseFloat(gaugeMmEl.value) || 0;
+        const mmPerPx = gaugeMm > 0 && state.L0 ? gaugeMm / state.L0 : 1;
+        const unit = gaugeMm > 0 && state.L0 ? "mm" : "px";
+        const lines = [`time_s,L_${unit},dL_${unit},strain_pct`];
+        for (const p of state.history) {
+          lines.push(`${p.t.toFixed(3)},${(p.L * mmPerPx).toFixed(4)},${(p.dL * mmPerPx).toFixed(4)},${p.strain.toFixed(4)}`);
+        }
+        const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "extensometer_log.csv";
+        a.click();
+        URL.revokeObjectURL(a.href);
+        showToast("CSVをダウンロードしました");
+      });
+
+      demoStrain.addEventListener("input", () => {
+        const v = parseFloat(demoStrain.value);
+        document.getElementById("valDemoStrain").textContent = `${v >= 0 ? "+" : ""}${v.toFixed(1)} %`;
+        if (state.mode === "demo") measureOnce(true);
+      });
+      demoShift.addEventListener("input", () => {
+        const v = parseFloat(demoShift.value);
+        document.getElementById("valDemoShift").textContent = `${v >= 0 ? "+" : ""}${v.toFixed(1)} px`;
+        if (state.mode === "demo") measureOnce(false);
+      });
+      minGapPct.addEventListener("input", () => {
+        document.getElementById("valMinGap").textContent = `${minGapPct.value} %`;
+        if (state.mode === "demo") measureOnce(false);
+      });
+      linePolarity.addEventListener("change", () => {
+        if (state.mode === "demo") captureReferenceL0();
+        else measureOnce(false);
+      });
+      measureAxis.addEventListener("change", () => {
+        resetBandDefault();
+        if (state.mode === "demo") captureReferenceL0();
+        else measureOnce(false);
+      });
+      gaugeMmEl.addEventListener("change", () => {
+        if (state.lastDetection && state.lastDetection.dist) updateReadouts(state.lastDetection.dist);
+      });
+
+      switchMode("demo");
+    })();
+  </script>
+</body>
+</html>
